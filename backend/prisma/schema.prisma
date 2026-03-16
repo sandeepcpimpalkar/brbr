@@ -1,0 +1,238 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                     String                @id @default(uuid())
+  name                   String
+  mobile                 String                @unique
+  email                  String?               @unique
+  role                   Role
+  passwordHash           String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  appointments           Appointment[]         @relation("CustomerAppointments")
+  allocationLogsAsAdmin  BarberAllocationLog[] @relation("AdminAllocation")
+  allocationLogsAsBarber BarberAllocationLog[] @relation("BarberAllocation")
+  barberProfile          BarberProfile?
+  bills                  Bill[]                @relation("CustomerBills")
+  shopsOwned             Shop[]                @relation("ShopOwner")
+}
+
+model Shop {
+  id             String                @id @default(uuid())
+  ownerId        String
+  name           String
+  mobile         String
+  email          String?
+  address        String
+  city           String
+  state          String
+  gpsLocation    String?
+  numSeats       Int
+  openTime       String
+  closeTime      String
+  weeklyHolidays String?
+  homeVisit      Boolean               @default(false)
+  pointsBalance  Int                   @default(1000)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  country        String                @default("India")
+  pincode        String?
+  shopType       ShopType              @default(UNISEX)
+  appointments   Appointment[]
+  allocationLogs BarberAllocationLog[]
+  barbers        BarberProfile[]
+  bills          Bill[]
+  products       Product[]
+  seats          Seat[]
+  services       Service[]
+  owner          User                  @relation("ShopOwner", fields: [ownerId], references: [id])
+}
+
+model BarberProfile {
+  id             String        @id @default(uuid())
+  userId         String        @unique
+  shopId         String
+  experience     Int?
+  specialization String?
+  rating         Float         @default(0.0)
+  incentivePlan  String?
+  status         Status        @default(ACTIVE)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  appointments   Appointment[]
+  attendance     Attendance[]
+  shop           Shop          @relation(fields: [shopId], references: [id])
+  user           User          @relation(fields: [userId], references: [id])
+  assignedSeats  Seat[]
+}
+
+model Seat {
+  id               String         @id @default(uuid())
+  shopId           String
+  name             String
+  type             SeatType       @default(REGULAR)
+  assignedBarberId String?
+  status           Status         @default(ACTIVE)
+  appointments     Appointment[]
+  attendances      Attendance[]
+  assignedBarber   BarberProfile? @relation(fields: [assignedBarberId], references: [id])
+  shop             Shop           @relation(fields: [shopId], references: [id])
+}
+
+model Service {
+  id              String               @id @default(uuid())
+  shopId          String
+  name            String
+  code            String
+  category        String
+  sequence        Int                  @default(0)
+  duration        Int
+  costInShop      Float
+  costHomeVisit   Float?
+  barberIncentive Float                @default(0)
+  status          Status               @default(ACTIVE)
+  appointments    AppointmentService[]
+  shop            Shop                 @relation(fields: [shopId], references: [id])
+}
+
+model AppointmentService {
+  appointmentId String
+  serviceId     String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id])
+  service       Service     @relation(fields: [serviceId], references: [id])
+
+  @@id([appointmentId, serviceId])
+}
+
+model Appointment {
+  id         String               @id @default(uuid())
+  shopId     String
+  customerId String
+  barberId   String?
+  seatId     String?
+  time       DateTime
+  status     AppointmentStatus    @default(BOOKED)
+  homeVisit  Boolean              @default(false)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  barber     BarberProfile?       @relation(fields: [barberId], references: [id])
+  customer   User                 @relation("CustomerAppointments", fields: [customerId], references: [id])
+  seat       Seat?                @relation(fields: [seatId], references: [id])
+  shop       Shop                 @relation(fields: [shopId], references: [id])
+  services   AppointmentService[]
+  bill       Bill?
+}
+
+model Bill {
+  id             String        @id @default(uuid())
+  shopId         String
+  appointmentId  String?       @unique
+  customerId     String
+  amount         Float
+  discount       Float         @default(0)
+  paymentMethod  PaymentMethod
+  paymentStatus  PaymentStatus @default(PENDING)
+  pointsDeducted Int           @default(1)
+  createdAt      DateTime      @default(now())
+  appointment    Appointment?  @relation(fields: [appointmentId], references: [id])
+  customer       User          @relation("CustomerBills", fields: [customerId], references: [id])
+  shop           Shop          @relation(fields: [shopId], references: [id])
+}
+
+model Product {
+  id              String  @id @default(uuid())
+  shopId          String
+  name            String
+  code            String
+  category        String
+  vendorId        String?
+  mrp             Float
+  discountPercent Float   @default(0)
+  sellingPrice    Float
+  promoPrice      Float?
+  barberIncentive Float   @default(0)
+  stockQuantity   Int     @default(0)
+  status          Status  @default(ACTIVE)
+  shop            Shop    @relation(fields: [shopId], references: [id])
+}
+
+model Attendance {
+  id          String        @id @default(uuid())
+  barberId    String
+  seatId      String?
+  date        DateTime      @default(now())
+  checkIn     DateTime
+  checkOut    DateTime?
+  activeHours Float?
+  barber      BarberProfile @relation(fields: [barberId], references: [id])
+  seat        Seat?         @relation(fields: [seatId], references: [id])
+}
+
+model BarberAllocationLog {
+  id        String           @id @default(uuid())
+  shopId    String
+  barberId  String
+  adminId   String
+  action    AllocationAction
+  createdAt DateTime         @default(now())
+  admin     User             @relation("AdminAllocation", fields: [adminId], references: [id])
+  barber    User             @relation("BarberAllocation", fields: [barberId], references: [id])
+  shop      Shop             @relation(fields: [shopId], references: [id])
+}
+
+enum Role {
+  SUPER_ADMIN
+  SHOP_ADMIN
+  BARBER
+  CUSTOMER
+  VENDOR
+}
+
+enum SeatType {
+  REGULAR
+  VIP
+}
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+enum AppointmentStatus {
+  BOOKED
+  WAITING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  WALLET
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum ShopType {
+  MALE
+  FEMALE
+  UNISEX
+}
+
+enum AllocationAction {
+  ALLOCATED
+  DEALLOCATED
+}
